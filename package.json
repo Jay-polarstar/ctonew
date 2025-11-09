@@ -1,0 +1,16 @@
+{
+  "name": "cto-new-invite",
+  "version": "1.0.0",
+  "description": "CLI and library to generate shareable cto.new invite codes",
+  "private": true,
+  "bin": {
+    "cto-new-invite": "bin/cto-new-invite.js"
+  },
+  "scripts": {
+    "invite": "node bin/cto-new-invite.js"
+  },
+  "engines": {
+    "node": ">=16"
+  },
+  "license": "MIT"
+}
