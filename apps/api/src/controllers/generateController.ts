@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { prisma } from '../prisma'
 import { createLLMProvider } from '../llm'
 import { config } from '../config'
+import { enqueueKeypoints, enqueueFlashcards, isQueueEnabled } from '../queues'
 
 const keypointSchema = z.object({
   documentId: z.string().uuid(),
@@ -28,6 +29,12 @@ export async function generateKeypoints (req: Request, res: Response): Promise<v
 
     if (document == null) {
       res.status(404).json({ error: 'Document not found' })
+      return
+    }
+
+    if (isQueueEnabled()) {
+      await enqueueKeypoints({ documentId, topics, maxPerTopic })
+      res.status(202).json({ queued: true, documentId })
       return
     }
 
@@ -166,6 +173,12 @@ export async function generateFlashcards (req: Request, res: Response): Promise<
 
     if (document == null) {
       res.status(404).json({ error: 'Document not found' })
+      return
+    }
+
+    if (isQueueEnabled()) {
+      await enqueueFlashcards({ documentId, topics, style, perKeypoint })
+      res.status(202).json({ queued: true, documentId })
       return
     }
 

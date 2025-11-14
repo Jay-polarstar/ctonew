@@ -1,6 +1,34 @@
 version: '3.9'
 
 services:
+  postgres:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_DB: examcram
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
   api:
     build:
       context: ./apps/api
@@ -8,13 +36,39 @@ services:
     ports:
       - "4000:4000"
     env_file:
-      - ../.env
+      - ./.env
     environment:
-      - DATABASE_URL=${DATABASE_URL:-file:./dev.db}
-      - PORT=4000
-    volumes:
-      - ./apps/api:/usr/app
-    command: npm run dev
+      DATABASE_URL: ${DATABASE_URL:-postgresql://postgres:postgres@postgres:5432/examcram?schema=public}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      PORT: 4000
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command: sh -c "npx prisma generate && npx prisma db push && npm run dev"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:4000/healthz || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  worker:
+    build:
+      context: ./apps/api
+      dockerfile: Dockerfile
+    env_file:
+      - ./.env
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql://postgres:postgres@postgres:5432/examcram?schema=public}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      NODE_ENV: production
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command: sh -c "npx prisma generate && npx prisma db push && npm run worker:dev"
 
   web:
     build:
@@ -23,9 +77,13 @@ services:
     ports:
       - "3000:3000"
     env_file:
-      - ../.env
+      - ./.env
     environment:
-      - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://localhost:4000/api}
-    volumes:
-      - ./apps/web:/usr/app
-    command: npm run dev
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://api:4000/api}
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  redis_data:

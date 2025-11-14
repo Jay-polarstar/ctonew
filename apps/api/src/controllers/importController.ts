@@ -4,6 +4,7 @@ import { prisma } from '../prisma'
 import { extractFromBuffer, downloadAndExtract } from '../services/ingestion'
 import { chunkText } from '../services/chunking'
 import { config } from '../config'
+import { enqueueIngest, isQueueEnabled } from '../queues'
 
 const urlImportSchema = z.object({
   url: z.string().url(),
@@ -16,28 +17,43 @@ export async function importDocument (req: Request, res: Response): Promise<void
     let ingested
     let filename
     let topics: string[] = []
+    let type: 'pdf' | 'txt' = 'pdf'
 
     if (req.file != null) {
       const file = req.file
       filename = file.originalname
-      const type = filename.endsWith('.pdf') ? 'pdf' : 'txt'
+      type = filename.endsWith('.pdf') ? 'pdf' : 'txt'
       topics = req.body.topics != null ? JSON.parse(req.body.topics) : []
       ingested = await extractFromBuffer(file.buffer, type)
     } else {
       const parsed = urlImportSchema.parse(req.body)
       filename = parsed.url.split('/').pop() ?? 'document'
       topics = parsed.topics ?? []
+      type = parsed.type
       ingested = await downloadAndExtract(parsed.url, parsed.type)
     }
+
+    const useQueue = isQueueEnabled()
 
     const document = await prisma.document.create({
       data: {
         filename,
         sourceUrl: req.body.url,
-        type: req.body.type ?? 'pdf',
-        status: 'processing'
+        type: type,
+        status: useQueue ? 'queued' : 'processing'
       }
     })
+
+    if (useQueue) {
+      await enqueueIngest({ documentId: document.id, content: ingested.content, topics, type })
+      res.status(201).json({
+        id: document.id,
+        filename: document.filename,
+        status: 'queued',
+        topics
+      })
+      return
+    }
 
     const chunks = chunkText(ingested.content, config.maxChunkTokens, config.chunkOverlap)
     await prisma.chunk.createMany({
