@@ -63,10 +63,34 @@ This will start:
 - API server at `http://localhost:4000`
 - Web app at `http://localhost:3000`
 
-### Using Docker
+### One-command startup
 
+1. Copy env and configure:
 ```bash
-docker-compose up
+cp .env.example .env
+# Edit .env and set ADMIN_TOKEN (default: changeme) and optionally OPENAI_API_KEY
+```
+2. Start stack:
+```bash
+npm run up
+```
+3. (Optional) Follow logs:
+```bash
+npm run logs
+```
+4. Verify end-to-end:
+```bash
+npm run verify
+```
+If everything is working you should see a PASS message.
+
+Services:
+- API: http://localhost:4000
+- Web: http://localhost:3000
+
+To stop and clean volumes:
+```bash
+npm run down
 ```
 
 ## Usage Guide
@@ -182,6 +206,14 @@ npx prisma migrate dev --name <migration-name>
 ```bash
 npm run db:studio
 ```
+
+## Troubleshooting
+
+- Docker daemon not running: ensure Docker Desktop or the Docker service is running.
+- Ports in use: the stack uses 3000 (web), 4000 (api), and 6379 (redis). Free these ports or adjust docker-compose.yml.
+- Prisma client error (Cannot find Prisma Client): run `npm run up` again to generate the client and run migrations. Ensure DATABASE_URL is set in .env.
+- Verify fails with 401 Unauthorized: make sure ADMIN_TOKEN in .env matches what the system expects (default: changeme).
+- Slow verification: the verify script polls for up to 90 seconds. Without an OpenAI key the system uses fallback mode and should still pass.
 
 ## License
 

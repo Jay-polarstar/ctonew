@@ -13,6 +13,10 @@ export const createApp = (): express.Express => {
 
   app.use('/api', router)
 
+  app.get('/healthz', (_req, res) => {
+    res.status(200).json({ status: 'ok' })
+  })
+
   app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
     console.error('Unhandled error', err)
     res.status(500).json({ error: 'Internal server error' })
