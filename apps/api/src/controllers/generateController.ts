@@ -1,0 +1,238 @@
+import type { Request, Response } from 'express'
+import { z } from 'zod'
+import { prisma } from '../prisma'
+import { createLLMProvider } from '../llm'
+import { config } from '../config'
+
+const keypointSchema = z.object({
+  documentId: z.string().uuid(),
+  topics: z.array(z.string()).optional(),
+  maxPerTopic: z.number().int().positive().optional().default(10)
+})
+
+const flashcardSchema = z.object({
+  documentId: z.string().uuid(),
+  topics: z.array(z.string()).optional(),
+  style: z.enum(['qna', 'cloze']).optional().default('qna'),
+  perKeypoint: z.number().int().positive().optional().default(1)
+})
+
+export async function generateKeypoints (req: Request, res: Response): Promise<void> {
+  try {
+    const { documentId, topics, maxPerTopic } = keypointSchema.parse(req.body)
+
+    const document = await prisma.document.findUnique({
+      where: { id: documentId },
+      include: { chunks: { orderBy: { chunkIndex: 'asc' } } }
+    })
+
+    if (document == null) {
+      res.status(404).json({ error: 'Document not found' })
+      return
+    }
+
+    const llm = createLLMProvider(config.llm)
+    const chunkContents = document.chunks.map(c => c.content)
+    const extracted = await llm.summarizeChunks(chunkContents, topics)
+
+    const topicSet = new Set<string>()
+    for (const topic of topics ?? []) {
+      if (topic.trim().length > 0) topicSet.add(topic.trim())
+    }
+    for (const item of extracted) {
+      for (const topic of item.topics ?? []) {
+        if (topic.trim().length > 0) topicSet.add(topic.trim())
+      }
+    }
+
+    const topicMap = new Map<string, string>()
+    const topicTags = await Promise.all(
+      Array.from(topicSet).map(async name => {
+        return await prisma.topicTag.upsert({
+          where: { name },
+          create: { name },
+          update: {}
+        })
+      })
+    )
+    topicTags.forEach(tag => { topicMap.set(tag.name, tag.id) })
+
+    const totalLimit = (topics != null && topics.length > 0)
+      ? maxPerTopic * topics.length
+      : maxPerTopic
+    const perTopicCounts = new Map<string, number>()
+    const keyPoints = []
+
+    for (let i = 0; i < extracted.length; i++) {
+      if (keyPoints.length >= totalLimit) break
+
+      const item = extracted[i]
+      const chunk = document.chunks.length > 0
+        ? document.chunks[i % document.chunks.length]
+        : null
+
+      if (chunk == null || item.content.trim().length === 0) {
+        continue
+      }
+
+      let itemTopics = (item.topics ?? []).filter(t => topicMap.has(t))
+      if ((topics != null && topics.length > 0) && itemTopics.length === 0) {
+        itemTopics = topics.filter(t => topicMap.has(t))
+      }
+
+      if (topics != null && topics.length > 0) {
+        itemTopics = itemTopics.filter(topic => {
+          const count = perTopicCounts.get(topic) ?? 0
+          if (count >= maxPerTopic) return false
+          perTopicCounts.set(topic, count + 1)
+          return true
+        })
+
+        if (itemTopics.length === 0) continue
+      }
+
+      const existing = await prisma.keyPoint.findFirst({
+        where: {
+          documentId,
+          content: item.content
+        }
+      })
+
+      if (existing != null) {
+        keyPoints.push(await prisma.keyPoint.update({
+          where: { id: existing.id },
+          data: {
+            importance: item.importance,
+            topics: itemTopics.length > 0
+              ? {
+                  connect: itemTopics.map(topic => ({ id: topicMap.get(topic)! }))
+                }
+              : undefined
+          },
+          include: { topics: true }
+        }))
+        continue
+      }
+
+      const keyPoint = await prisma.keyPoint.create({
+        data: {
+          documentId,
+          chunkId: chunk.id,
+          content: item.content,
+          importance: item.importance,
+          topics: itemTopics.length > 0
+            ? {
+                connect: itemTopics.map(topic => ({ id: topicMap.get(topic)! }))
+              }
+            : undefined
+        },
+        include: { topics: true }
+      })
+      keyPoints.push(keyPoint)
+    }
+
+    res.json({
+      documentId,
+      keyPointCount: keyPoints.length,
+      keyPoints: keyPoints.map(kp => ({
+        id: kp.id,
+        content: kp.content,
+        importance: kp.importance,
+        topics: kp.topics.map(t => t.name)
+      }))
+    })
+  } catch (error) {
+    if (error instanceof z.ZodError) {
+      res.status(400).json({ error: 'Invalid input', details: error.errors })
+      return
+    }
+    console.error('Keypoint generation error:', error)
+    res.status(500).json({ error: 'Failed to generate keypoints' })
+  }
+}
+
+export async function generateFlashcards (req: Request, res: Response): Promise<void> {
+  try {
+    const { documentId, topics, style, perKeypoint } = flashcardSchema.parse(req.body)
+
+    const document = await prisma.document.findUnique({
+      where: { id: documentId },
+      include: {
+        keyPoints: {
+          include: { topics: true }
+        }
+      }
+    })
+
+    if (document == null) {
+      res.status(404).json({ error: 'Document not found' })
+      return
+    }
+
+    let keyPoints = document.keyPoints
+    if (topics != null && topics.length > 0) {
+      keyPoints = keyPoints.filter(kp =>
+        kp.topics.some(t => topics.includes(t.name))
+      )
+    }
+
+    if (keyPoints.length === 0) {
+      res.status(400).json({ error: 'No keypoints found. Generate keypoints first.' })
+      return
+    }
+
+    const llm = createLLMProvider(config.llm)
+    const keypointTexts = keyPoints.map(kp => kp.content)
+    const cards = await llm.generateFlashcardsFromKeypoints(keypointTexts, style)
+
+    const deck = await prisma.deck.create({
+      data: {
+        name: `${document.filename} - ${style}`,
+        documentId,
+        topicName: topics?.join(', ')
+      }
+    })
+
+    const flashcards = []
+    for (let i = 0; i < cards.length && i < keyPoints.length * perKeypoint; i++) {
+      const card = cards[i]
+      const keyPoint = keyPoints[Math.floor(i / perKeypoint)]
+
+      const flashcard = await prisma.flashcard.create({
+        data: {
+          documentId,
+          keyPointId: keyPoint.id,
+          front: card.front,
+          back: card.back,
+          style,
+          decks: { connect: { id: deck.id } },
+          topics: {
+            connect: keyPoint.topics.map(t => ({ id: t.id }))
+          }
+        },
+        include: { topics: true }
+      })
+      flashcards.push(flashcard)
+    }
+
+    res.json({
+      deckId: deck.id,
+      documentId,
+      flashcardCount: flashcards.length,
+      flashcards: flashcards.map(fc => ({
+        id: fc.id,
+        front: fc.front,
+        back: fc.back,
+        style: fc.style,
+        topics: fc.topics.map(t => t.name)
+      }))
+    })
+  } catch (error) {
+    if (error instanceof z.ZodError) {
+      res.status(400).json({ error: 'Invalid input', details: error.errors })
+      return
+    }
+    console.error('Flashcard generation error:', error)
+    res.status(500).json({ error: 'Failed to generate flashcards' })
+  }
+}

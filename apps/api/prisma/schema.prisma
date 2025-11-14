@@ -1,0 +1,117 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String?  @unique
+  name      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Document {
+  id          String      @id @default(uuid())
+  filename    String
+  sourceUrl   String?
+  type        String
+  status      String      @default("pending")
+  uploadedAt  DateTime    @default(now())
+  processedAt DateTime?
+  chunks      Chunk[]
+  keyPoints   KeyPoint[]
+  flashcards  Flashcard[]
+  decks       Deck[]
+}
+
+model Chunk {
+  id         String     @id @default(uuid())
+  documentId String
+  content    String
+  startPos   Int
+  endPos     Int
+  tokenCount Int
+  chunkIndex Int
+  createdAt  DateTime   @default(now())
+  document   Document   @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  keyPoints  KeyPoint[]
+
+  @@index([documentId])
+}
+
+model TopicTag {
+  id         String      @id @default(uuid())
+  name       String      @unique
+  createdAt  DateTime    @default(now())
+  keyPoints  KeyPoint[]
+  flashcards Flashcard[]
+}
+
+model KeyPoint {
+  id         String      @id @default(uuid())
+  documentId String
+  chunkId    String
+  content    String
+  importance Int         @default(5)
+  createdAt  DateTime    @default(now())
+  document   Document    @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  chunk      Chunk       @relation(fields: [chunkId], references: [id], onDelete: Cascade)
+  topics     TopicTag[]
+  flashcards Flashcard[]
+
+  @@index([documentId])
+  @@index([chunkId])
+}
+
+model Flashcard {
+  id         String      @id @default(uuid())
+  documentId String
+  keyPointId String
+  front      String
+  back       String
+  style      String
+  easeFactor Float       @default(2.5)
+  interval   Int         @default(0)
+  repetition Int         @default(0)
+  nextReview DateTime    @default(now())
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+  document   Document    @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  keyPoint   KeyPoint    @relation(fields: [keyPointId], references: [id], onDelete: Cascade)
+  topics     TopicTag[]
+  decks      Deck[]
+  reviewLogs ReviewLog[]
+
+  @@index([documentId])
+  @@index([keyPointId])
+  @@index([nextReview])
+}
+
+model Deck {
+  id          String      @id @default(uuid())
+  name        String
+  documentId  String?
+  topicName   String?
+  createdAt   DateTime    @default(now())
+  document    Document?   @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  flashcards  Flashcard[]
+
+  @@index([documentId])
+}
+
+model ReviewLog {
+  id          String    @id @default(uuid())
+  flashcardId String
+  grade       Int
+  timeTaken   Int?
+  reviewedAt  DateTime  @default(now())
+  flashcard   Flashcard @relation(fields: [flashcardId], references: [id], onDelete: Cascade)
+
+  @@index([flashcardId])
+  @@index([reviewedAt])
+}
