@@ -5,19 +5,28 @@
   "description": "Exam cram MVP: keypoints + flashcards with weak chapter focus",
   "workspaces": [
     "apps/api",
-    "apps/web"
+    "apps/web",
+    "packages/shared"
   ],
   "scripts": {
-    "dev": "concurrently \"npm run dev:api\" \"npm run dev:web\"",
+    "dev": "concurrently \"npm run dev:api\" \"npm run dev:web\" \"npm run dev:worker\"",
     "dev:api": "cd apps/api && npm run dev",
     "dev:web": "cd apps/web && npm run dev",
+    "dev:worker": "cd apps/api && npm run worker:dev",
     "build": "npm run build:api && npm run build:web",
     "build:api": "cd apps/api && npm run build",
     "build:web": "cd apps/web && npm run build",
     "test": "npm run test:api",
     "test:api": "cd apps/api && npm test",
+    "lint": "npm run lint:api && npm run lint:web",
+    "lint:api": "cd apps/api && npm run lint",
+    "lint:web": "cd apps/web && npm run lint",
+    "typecheck": "npm run typecheck:api && npm run typecheck:web",
+    "typecheck:api": "cd apps/api && tsc -p tsconfig.json --noEmit",
+    "typecheck:web": "cd apps/web && tsc -p tsconfig.json --noEmit",
     "db:migrate": "cd apps/api && npx prisma migrate dev",
     "db:generate": "cd apps/api && npx prisma generate",
+    "db:seed": "cd apps/api && npm run db:seed",
     "db:push": "cd apps/api && npx prisma db push",
     "db:studio": "cd apps/api && npx prisma studio"
   },

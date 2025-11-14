@@ -16,5 +16,9 @@ export const config = {
   rateLimit: {
     windowMs: Number(process.env.RATE_LIMIT_WINDOW ?? 60_000),
     max: Number(process.env.RATE_LIMIT_MAX ?? 10)
+  },
+  redisUrl: process.env.REDIS_URL ?? '',
+  queue: {
+    enabled: process.env.NODE_ENV !== 'test' && Boolean(process.env.REDIS_URL) && process.env.QUEUE_ENABLED !== 'false'
   }
 }

@@ -65,9 +65,29 @@ This will start:
 
 ### Using Docker
 
+One-command start:
+
 ```bash
-docker-compose up
+docker compose up --build
 ```
+
+This brings up:
+- web (http://localhost:3000)
+- api (http://localhost:4000)
+- postgres (port 5432)
+- redis (port 6379)
+- worker (no exposed port)
+
+Quick verification:
+- Health: curl http://localhost:4000/healthz -> 200
+- Import sample TXT:
+  curl -H "Authorization: Bearer ${ADMIN_TOKEN:-changeme}" \
+       -F file=@README.md \
+       http://localhost:4000/api/admin/import/document
+- Generate keypoints/flashcards:
+  POST /api/admin/generate/keypoints and /api/admin/generate/flashcards with JSON payloads
+
+.env example contains Postgres and Redis defaults used by docker compose.
 
 ## Usage Guide
 
