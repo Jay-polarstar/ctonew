@@ -81,7 +81,7 @@ export async function getProgressSummary (_req: Request, res: Response): Promise
 
     const reviewsPerDay = Array.from({ length: 7 }).map((_, idx) => {
       const date = subDays(now, idx)
-      const count = recentReviews.filter(log => 
+      const count = recentReviews.filter(log =>
         log.reviewedAt.toDateString() === date.toDateString()
       ).length
       return {

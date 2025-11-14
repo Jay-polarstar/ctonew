@@ -14,5 +14,6 @@ module.exports = {
   },
   rules: {
     '@typescript-eslint/consistent-type-definitions': 'off'
-  }
+  },
+  ignorePatterns: ['test/**/*', 'dist/**/*', 'node_modules/**/*', 'vitest.config.ts']
 }

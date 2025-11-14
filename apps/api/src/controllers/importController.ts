@@ -21,7 +21,8 @@ export async function importDocument (req: Request, res: Response): Promise<void
       const file = req.file
       filename = file.originalname
       const type = filename.endsWith('.pdf') ? 'pdf' : 'txt'
-      topics = req.body.topics != null ? JSON.parse(req.body.topics) : []
+      const topicsJson = req.body.topics
+      topics = (topicsJson != null && typeof topicsJson === 'string') ? JSON.parse(topicsJson) : []
       ingested = await extractFromBuffer(file.buffer, type)
     } else {
       const parsed = urlImportSchema.parse(req.body)

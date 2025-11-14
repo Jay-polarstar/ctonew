@@ -11,18 +11,18 @@ import { listDocuments, listTopics } from '../controllers/metaController'
 const router = Router()
 const upload = multer({ storage: multer.memoryStorage() })
 
-router.post('/admin/import/document', adminAuth, upload.single('file'), importDocument)
-router.post('/admin/generate/keypoints', adminAuth, generateLimiter, generateKeypoints)
-router.post('/admin/generate/flashcards', adminAuth, generateLimiter, generateFlashcards)
+router.post('/admin/import/document', adminAuth, upload.single('file'), (req, res, next) => { importDocument(req, res).catch(next) })
+router.post('/admin/generate/keypoints', adminAuth, generateLimiter, (req, res, next) => { generateKeypoints(req, res).catch(next) })
+router.post('/admin/generate/flashcards', adminAuth, generateLimiter, (req, res, next) => { generateFlashcards(req, res).catch(next) })
 
-router.get('/admin/documents', adminAuth, listDocuments)
-router.get('/admin/topics', adminAuth, listTopics)
+router.get('/admin/documents', adminAuth, (req, res, next) => { listDocuments(req, res).catch(next) })
+router.get('/admin/topics', adminAuth, (req, res, next) => { listTopics(req, res).catch(next) })
 
-router.get('/study/due', studyLimiter, getDueFlashcards)
-router.post('/study/review', studyLimiter, reviewFlashcard)
+router.get('/study/due', studyLimiter, (req, res, next) => { getDueFlashcards(req, res).catch(next) })
+router.post('/study/review', studyLimiter, (req, res, next) => { reviewFlashcard(req, res).catch(next) })
 
-router.get('/progress/weak-topics', getWeakTopics)
-router.get('/progress/summary', getProgressSummary)
+router.get('/progress/weak-topics', (req, res, next) => { getWeakTopics(req, res).catch(next) })
+router.get('/progress/summary', (req, res, next) => { getProgressSummary(req, res).catch(next) })
 
 router.get('/health', (_req, res) => {
   res.json({ status: 'ok' })
