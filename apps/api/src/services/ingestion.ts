@@ -13,25 +13,29 @@ export async function extractFromBuffer (
   buffer: Buffer,
   type: 'pdf' | 'txt'
 ): Promise<IngestedDocument> {
-  if (type === 'txt') {
-    return {
-      content: normalizeText(buffer.toString('utf-8')),
-      metadata: { source: 'upload' }
-    }
-  }
+  switch (type) {
+    case 'txt':
+      return {
+        content: normalizeText(buffer.toString('utf-8')),
+        metadata: { source: 'upload' }
+      }
 
-  if (type === 'pdf') {
-    const data = await pdfParse(buffer)
-    return {
-      content: normalizeText(data.text),
-      metadata: {
-        pageCount: data.numpages,
-        source: 'upload'
+    case 'pdf': {
+      const data = await pdfParse(buffer)
+      return {
+        content: normalizeText(data.text),
+        metadata: {
+          pageCount: data.numpages,
+          source: 'upload'
+        }
       }
     }
-  }
 
-  throw new Error(`Unsupported file type: ${type}`)
+    default: {
+      const exhaustiveCheck: never = type
+      throw new Error(`Unsupported file type: ${String(exhaustiveCheck)}`)
+    }
+  }
 }
 
 export async function downloadAndExtract (
@@ -43,25 +47,29 @@ export async function downloadAndExtract (
     timeout: 30000
   })
 
-  if (type === 'txt') {
-    return {
-      content: normalizeText(response.data),
-      metadata: { source: 'url' }
-    }
-  }
+  switch (type) {
+    case 'txt':
+      return {
+        content: normalizeText(response.data as string),
+        metadata: { source: 'url' }
+      }
 
-  if (type === 'pdf') {
-    const data = await pdfParse(Buffer.from(response.data))
-    return {
-      content: normalizeText(data.text),
-      metadata: {
-        pageCount: data.numpages,
-        source: 'url'
+    case 'pdf': {
+      const data = await pdfParse(Buffer.from(response.data as ArrayBuffer))
+      return {
+        content: normalizeText(data.text),
+        metadata: {
+          pageCount: data.numpages,
+          source: 'url'
+        }
       }
     }
-  }
 
-  throw new Error(`Unsupported type: ${type}`)
+    default: {
+      const exhaustiveCheck: never = type
+      throw new Error(`Unsupported type: ${String(exhaustiveCheck)}`)
+    }
+  }
 }
 
 function normalizeText (raw: string): string {

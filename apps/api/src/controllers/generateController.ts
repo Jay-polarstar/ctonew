@@ -99,13 +99,19 @@ export async function generateKeypoints (req: Request, res: Response): Promise<v
       })
 
       if (existing != null) {
+        const topicIds = itemTopics.map(topic => {
+          const id = topicMap.get(topic)
+          if (id === undefined) throw new Error(`Topic ${topic} not found`)
+          return { id }
+        })
+
         keyPoints.push(await prisma.keyPoint.update({
           where: { id: existing.id },
           data: {
             importance: item.importance,
             topics: itemTopics.length > 0
               ? {
-                  connect: itemTopics.map(topic => ({ id: topicMap.get(topic)! }))
+                  connect: topicIds
                 }
               : undefined
           },
@@ -113,6 +119,12 @@ export async function generateKeypoints (req: Request, res: Response): Promise<v
         }))
         continue
       }
+
+      const topicIds = itemTopics.map(topic => {
+        const id = topicMap.get(topic)
+        if (id === undefined) throw new Error(`Topic ${topic} not found`)
+        return { id }
+      })
 
       const keyPoint = await prisma.keyPoint.create({
         data: {
@@ -122,7 +134,7 @@ export async function generateKeypoints (req: Request, res: Response): Promise<v
           importance: item.importance,
           topics: itemTopics.length > 0
             ? {
-                connect: itemTopics.map(topic => ({ id: topicMap.get(topic)! }))
+                connect: topicIds
               }
             : undefined
         },

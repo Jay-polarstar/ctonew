@@ -11,7 +11,7 @@ const sleep = async (ms: number): Promise<void> => {
 }
 
 export class OpenAIProvider implements LLMProvider {
-  private client: OpenAI | null
+  private readonly client: OpenAI | null
   private readonly model: string
   private readonly temperature: number
   private readonly maxTokens: number
@@ -26,7 +26,7 @@ export class OpenAIProvider implements LLMProvider {
       delayMs: 1000
     }
 
-    if (config.apiKey) {
+    if (config.apiKey.length > 0) {
       this.client = new OpenAI({
         apiKey: config.apiKey
       })
@@ -36,13 +36,16 @@ export class OpenAIProvider implements LLMProvider {
   }
 
   async summarizeChunks (chunks: string[], topics?: string[]): Promise<KeyPointOutput[]> {
-    if (!this.client) {
+    if (this.client === null) {
       return this.fallbackSummaries(chunks, topics)
     }
 
     const prompt = this.buildSummaryPrompt(chunks, topics)
     const response = await this.callWithRetry(async () => {
-      return await this.client!.chat.completions.create({
+      if (this.client === null) {
+        throw new Error('OpenAI client is not initialized')
+      }
+      return await this.client.chat.completions.create({
         model: this.model,
         temperature: this.temperature,
         max_tokens: this.maxTokens,
@@ -64,14 +67,17 @@ export class OpenAIProvider implements LLMProvider {
   }
 
   async generateFlashcardsFromKeypoints (keypoints: string[], style: 'cloze' | 'qna'): Promise<FlashcardOutput[]> {
-    if (!this.client) {
+    if (this.client === null) {
       return this.fallbackFlashcards(keypoints, style)
     }
 
     const prompt = this.buildFlashcardPrompt(keypoints, style)
 
     const response = await this.callWithRetry(async () => {
-      return await this.client!.chat.completions.create({
+      if (this.client === null) {
+        throw new Error('OpenAI client is not initialized')
+      }
+      return await this.client.chat.completions.create({
         model: this.model,
         temperature: this.temperature,
         max_tokens: this.maxTokens,

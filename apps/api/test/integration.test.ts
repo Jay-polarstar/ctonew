@@ -2,9 +2,6 @@ import request from 'supertest'
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest'
 import { execSync } from 'child_process'
 
-process.env.ADMIN_TOKEN = 'test-token'
-process.env.DATABASE_URL = 'file:./integration-test.db'
-
 import { createApp } from '../src/app'
 import { prisma } from '../src/prisma'
 
@@ -18,7 +15,6 @@ beforeAll(async () => {
 })
 
 afterAll(async () => {
-  await prisma.$executeRaw`VACUUM`
   await prisma.$disconnect()
 })
 
